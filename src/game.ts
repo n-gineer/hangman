@@ -1,0 +1,176 @@
+export const ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+export const DONE_TOKEN = "[DONE]";
+export const MAX_WORD_LENGTH = 12;
+export const MAX_STRIKES = 10;
+export const FALLBACK_WORD = "BUSY";
+
+export type GameState = "SETUP" | "PLAYING" | "GAMEOVER";
+
+/** Normalizes a candidate secret word to uppercase A-Z characters within max length. */
+export function sanitizeWord(raw: string): string {
+  return raw
+    .toUpperCase()
+    .replace(/[^A-Z]/g, "")
+    .slice(0, MAX_WORD_LENGTH);
+}
+
+/**
+ * 3-state Hangman game store (`SETUP` -> `PLAYING` -> `GAMEOVER`).
+ */
+export class HangmanGame {
+  public state: GameState = "SETUP";
+  public secretWord: string = "";
+  public defaultWord: string;
+  public guessedLetters: Set<string> = new Set();
+  public strikes: number = 0;
+  public readonly maxStrikes: number = MAX_STRIKES;
+  public cursorIndex: number = 0;
+  public wins: number = 0;
+  public losses: number = 0;
+
+  constructor(defaultWord: string = FALLBACK_WORD) {
+    const clean = sanitizeWord(defaultWord);
+    this.defaultWord = clean.length > 0 ? clean : FALLBACK_WORD;
+  }
+
+  /** Updates the settings fallback word when valid A-Z text is provided. */
+  public setDefaultWord(raw: string): void {
+    const clean = sanitizeWord(raw);
+    if (clean.length > 0) {
+      this.defaultWord = clean;
+    }
+  }
+
+  /** True when the secret word is non-empty and all letters have been guessed. */
+  public get isWin(): boolean {
+    if (this.secretWord.length === 0) return false;
+    for (let i = 0; i < this.secretWord.length; i++) {
+      if (!this.guessedLetters.has(this.secretWord[i])) return false;
+    }
+    return true;
+  }
+
+  /** Active setup selection label (`A`..`Z` or `[DONE]`). */
+  public getActiveSetupChar(): string {
+    return this.cursorIndex === ALPHABET.length
+      ? DONE_TOKEN
+      : (ALPHABET[this.cursorIndex] ?? "A");
+  }
+
+  /** True when setup cursor points at `[DONE]`. */
+  public isDoneSelected(): boolean {
+    return this.state === "SETUP" && this.cursorIndex === ALPHABET.length;
+  }
+
+  /** Active play cursor letter (`A`..`Z`), always pointing to an unguessed letter if any remain. */
+  public getActivePlayChar(): string {
+    return ALPHABET[this.cursorIndex] ?? "A";
+  }
+
+  /** Remaining unguessed letters in A-Z order. */
+  public getAvailableLetters(): string[] {
+    const out: string[] = [];
+    for (let i = 0; i < ALPHABET.length; i++) {
+      const ch = ALPHABET[i];
+      if (!this.guessedLetters.has(ch)) out.push(ch);
+    }
+    return out;
+  }
+
+  /** Masked word string formatted with spaces (e.g. `B _ S Y`). */
+  public getMaskedWord(): string {
+    return this.secretWord
+      .split("")
+      .map((ch) => (this.guessedLetters.has(ch) ? ch : "_"))
+      .join(" ");
+  }
+
+  /** Scrolls the cursor forward (+1) or backward (-1) according to current state. */
+  public scroll(delta: number): void {
+    if (delta === 0) return;
+    const step = delta > 0 ? 1 : -1;
+
+    if (this.state === "SETUP") {
+      const total = ALPHABET.length + 1;
+      this.cursorIndex = (this.cursorIndex + step + total) % total;
+      return;
+    }
+
+    if (this.state === "PLAYING") {
+      const len = ALPHABET.length;
+      for (let offset = 1; offset <= len; offset++) {
+        const candidate = (this.cursorIndex + step * offset + len * 2) % len;
+        if (!this.guessedLetters.has(ALPHABET[candidate])) {
+          this.cursorIndex = candidate;
+          return;
+        }
+      }
+    }
+  }
+
+  /** Appends the active setup letter, or locks the word if `[DONE]` is selected. */
+  public confirmSetupSelection(): void {
+    if (this.state !== "SETUP") return;
+    if (this.isDoneSelected()) {
+      this.startRound();
+      return;
+    }
+    if (this.secretWord.length < MAX_WORD_LENGTH) {
+      this.secretWord += this.getActiveSetupChar();
+    }
+  }
+
+  /** Removes the last letter from the secret word during setup. */
+  public backspaceSetup(): void {
+    if (this.state !== "SETUP") return;
+    if (this.secretWord.length > 0) {
+      this.secretWord = this.secretWord.slice(0, -1);
+    }
+  }
+
+  /** Locks in the secret word (falling back to defaultWord if empty) and starts play. */
+  public startRound(): void {
+    if (this.state !== "SETUP") return;
+    if (this.secretWord.length === 0) {
+      this.secretWord = this.defaultWord;
+    }
+    this.guessedLetters.clear();
+    this.strikes = 0;
+    this.cursorIndex = 0;
+    this.state = "PLAYING";
+  }
+
+  /** Submits the currently highlighted letter guess during play. */
+  public submitGuess(): void {
+    if (this.state !== "PLAYING") return;
+    const ch = this.getActivePlayChar();
+    if (this.guessedLetters.has(ch)) return;
+
+    this.guessedLetters.add(ch);
+
+    if (!this.secretWord.includes(ch)) {
+      this.strikes = Math.min(this.maxStrikes, this.strikes + 1);
+      if (this.strikes >= this.maxStrikes) {
+        this.losses += 1;
+        this.state = "GAMEOVER";
+        return;
+      }
+    } else if (this.isWin) {
+      this.wins += 1;
+      this.state = "GAMEOVER";
+      return;
+    }
+
+    // Advance cursor to the next remaining unguessed letter.
+    this.scroll(1);
+  }
+
+  /** Resets the round state back to SETUP while preserving session wins and losses. */
+  public resetToSetup(): void {
+    this.state = "SETUP";
+    this.secretWord = "";
+    this.guessedLetters.clear();
+    this.strikes = 0;
+    this.cursorIndex = 0;
+  }
+}

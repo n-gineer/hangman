@@ -1,0 +1,11 @@
+{
+  "format_version": 1,
+  "version": 1,
+  "fields": {
+    "default_word": {
+      "type": "string",
+      "label": "Default Word",
+      "default": "BUSY"
+    }
+  }
+}
