@@ -220,20 +220,20 @@ function buildFrontElements(
  * Uses wordNeedsScroll (computed at round start) to choose between
  * discrete color-coded letters or marquee scrolling.
  */
+
 function buildFrontWordRow(
   game: HangmanGame,
   wordNeedsScroll: boolean
 ): DrawElement[] {
-  const secretWord = game.secretWord;
+  const { secretWord, guessedLetters } = game;
+  const isRevealed = (ch: string) => ch === " " || guessedLetters.has(ch);
 
-  // MODE 1: Long Word (>FRONT_RIGHT_W px) -> Single marquee scrolling node
+// MODE 1: Long Word (>FRONT_RIGHT_W px) -> Single marquee scrolling node 
   if (wordNeedsScroll) {
-    let maskedText = "";
-    for (let i = 0; i < secretWord.length; i++) {
-      const ch = secretWord[i];
-      const isRevealed = ch === " " || game.guessedLetters.has(ch);
-      maskedText += (isRevealed ? ch : "_") + " ";
-    }
+    const maskedText = secretWord
+      .split("")
+      .map((ch) => (isRevealed(ch) ? ch : "_"))
+      .join(" ");
 
     return [
       {
@@ -241,21 +241,21 @@ function buildFrontWordRow(
         id: "f-word-scroll",
         display: "front",
         x: FRONT_RIGHT_X,
-        y: 0, // Gemini suggested -FONT_SMALL_CAP_TOP, why?
-        text: maskedText.trimEnd(),
-        font: FONT_SMALL,
-        color: WHITE,
-        width: FRONT_RIGHT_W, // Constrained to FRONT_RIGHT_W pixels
+        y: -FONT_SMALL_CAP_TOP,
+        width: FRONT_RIGHT_W,
         scroll_rate: 800,
         scroll_start_delay: 800,
         scroll_repeat_delay: 1500,
+        text: maskedText,
+        font: FONT_SMALL,
+        color: CYAN, // Matches unrevealed underscore color
         z_index: 1,
       },
     ];
   }
 
-  // MODE 2: Short Word (<= FRONT_RIGHT_W px) ->; Discrete color-coded letter nodes
-  const out: DrawElement[] = [];
+  // --- MODE 2: Discrete Letter Slots (≤ 54px) ---
+  const elements: DrawElement[] = [];
   let cursorX = FRONT_RIGHT_X;
 
   for (let i = 0; i < secretWord.length; i++) {
@@ -265,10 +265,10 @@ function buildFrontWordRow(
       continue;
     }
 
-    const revealed = game.guessedLetters.has(ch);
+    const revealed = isRevealed(ch);
     const glyph = revealed ? ch : "_";
 
-    out.push({
+    elements.push({
       type: "text",
       id: `f-wc-${i}`,
       display: "front",
@@ -283,7 +283,7 @@ function buildFrontWordRow(
     cursorX += textWidth(glyph, FONT_SMALL) + 1;
   }
 
-  return out;
+  return elements;
 }
 
 /**
@@ -677,8 +677,9 @@ function main(): void {
   let wordNeedsScroll = false;
   const game = new HangmanGame(FALLBACK_WORD);
 
-  const startNewRound = (): void => {
-    game.startRound();
+  initDisplayMetrics();
+
+  const updateNeedsScroll = (): void => {
     wordNeedsScroll = textWidth(game.secretWord, FONT_SMALL) > FRONT_RIGHT_W;
   };
 
@@ -864,9 +865,11 @@ function main(): void {
         event.action === "short"
       ) {
         game.confirmSetupSelection();
+        if (game.isDoneSelected()){updateNeedsScroll()}
         scheduleDraw();
       } else if (event.key === "start" && event.action === "long") {
         game.startRound();
+        updateNeedsScroll();
         scheduleDraw();
       } else if (event.key === "back" && event.action === "short") {
         game.backspaceSetup();
