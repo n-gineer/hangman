@@ -662,6 +662,7 @@ function main(): void {
   let drawing = false;
   let needsRedraw = false;
   let activeElementIds = new Set<string>();
+  let prevState: string | null = null;
 
   const game = new HangmanGame(FALLBACK_WORD);
 
@@ -693,30 +694,35 @@ function main(): void {
           nextIds.add(nextElements[i].id);
         }
 
-        const removedIds: string[] = [];
-        activeElementIds.forEach((id) => {
-          if (!nextIds.has(id)) removedIds.push(id);
-        });
-
-        if (removedIds.length > 0) {
-          await device.DisplayClear({
-            application_name: APP,
-            element_ids: removedIds,
+        if (prevState !== null && prevState !== game.state) {
+          await device.DisplayClear({ application_name: APP });
+          activeElementIds.clear();
+        } else {
+          const removedIds: string[] = [];
+          activeElementIds.forEach((id) => {
+            if (!nextIds.has(id)) removedIds.push(id);
           });
-          for (let i = 0; i < removedIds.length; i++) {
-            activeElementIds.delete(removedIds[i]);
+
+          if (removedIds.length > 0) {
+            await device.DisplayClear({
+              application_name: APP,
+              element_ids: removedIds,
+            });
+            for (let i = 0; i < removedIds.length; i++) {
+              activeElementIds.delete(removedIds[i]);
+            }
           }
         }
 
         if (stopped) break;
 
-        // Always send the full element stack so layer z-index order stays intact.
         await device.DisplayDraw({
           application_name: APP,
           priority: 50,
           elements: nextElements,
         });
         activeElementIds = nextIds;
+        prevState = game.state;
       } while (needsRedraw && !stopped);
     } finally {
       drawing = false;

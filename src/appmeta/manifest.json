@@ -6,6 +6,5 @@
   "api_version": "27.12.0",
   "description": "2-player Hangman game for BUSY Bar",
   "author": "n-gineer",
-  "heap_size_kib": 128,
   "debug": false
 }
