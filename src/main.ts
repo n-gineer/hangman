@@ -49,7 +49,6 @@ const FRONT_GALLOWS_W = 16; // 16px wide gallows bitmap
 const FRONT_RIGHT_GAP   = 2;// Spacing gap between gallows and right panel
 const FRONT_RIGHT_X     = FRONT_GALLOWS_W + FRONT_RIGHT_GAP; // 16 + 2 = 18px
 const FRONT_RIGHT_W     = FRONT_WIDTH - FRONT_RIGHT_X; // 54px
-// const MAX_LIVES_WIDTH   = 36; // Fixed pixel width for "10 LIVES" in FONT_SMALL
 const BACK_STATUS_WIDTH = 12 // observed by counting pixels directly
 const BACK_SAFE_WIDTH   = BACK_WIDTH - BACK_STATUS_WIDTH; // 
 
@@ -62,26 +61,39 @@ const FONT_NORMAL_CAP_H = 7;
 // const ROW_1_LETTERS = ALPHABET.slice(13, 26);
 
 const COLS_PER_ROW = 13; 
-const GRID_ROW_Y0 = 28; 
-const GRID_ROW_Y1 = 48; 
-const CELL_HEIGHT = 14; 
+// const GRID_ROW_Y0 = 28; 
+// const GRID_ROW_Y1 = 48; 
+// const CELL_HEIGHT = 14; 
 
 let CELL_WIDTH = 0;
 let maxLivesWidth = 0;
 const GLYPH_X_OFFSETS: number[] = new Array(ALPHABET.length);
+const CHAR_WIDTHS: Record<string, number> = {};
 
-function initDisplayMetrics(): void { // Measure "10 LIVES" once at boot time 
-  maxLivesWidth = textWidth("10 LIVES", FONT_SMALL); // need to implement MAX_STRIKES here instead
-  CELL_WIDTH = Math.floor(BACK_SAFE_WIDTH / COLS_PER_ROW); // Math.floor((128) / 13) > 9px
-  // Precompute centered X position for all 26 letters once on boot
+function initDisplayMetrics(game: HangmanGame): void {
+  // Safe cell width across 13 columns (BACK_SAFE_WIDTH / cols) starting at x = 0
+  CELL_WIDTH = Math.floor(BACK_SAFE_WIDTH / COLS_PER_ROW);
+
+  // Precompute centered X position for every alphabet character once on boot
   for (let i = 0; i < ALPHABET.length; i++) {
     const ch = ALPHABET[i];
-    const colIdx = i < 13 ? i : i - 13;
-    const cx = colIdx * CELL_WIDTH;
+    const col = i % COLS_PER_ROW;
+    const cellX = col * CELL_WIDTH; 
     const glyphW = textWidth(ch, FONT_NORMAL);
-    
-    GLYPH_X_OFFSETS[i] = cx + Math.floor((CELL_WIDTH - glyphW) / 2);
+
+    GLYPH_X_OFFSETS[i] = cellX + Math.floor((CELL_WIDTH - glyphW) / 2);
   }
+
+  for (let i = 0; i < ALPHABET.length; i++) {
+    const ch = ALPHABET[i];
+    CHAR_WIDTHS[ch] = textWidth(ch, FONT_NORMAL);
+  }
+
+  const maxLivesText = `LIVES: ${game.maxStrikes}`;
+  maxLivesWidth = Math.max(
+    textWidth(maxLivesText, FONT_SMALL),
+    textWidth("LAST LIFE", FONT_SMALL)
+  );
 }
 
 // Lazy-computed X offsets cache
@@ -160,7 +172,7 @@ function buildFrontElements(
     const wordElements = buildFrontWordRow(game, wordNeedsScroll);
     const activeChar = game.getActivePlayChar();
     const lives = game.maxStrikes - game.strikes;
-    const livesText = `${lives} ${lives === 1 ? "LIFE" : "LIVES"}`;
+    const livesText = lives === 1 ? "LAST LIFE" : `LIVES: ${lives}`;
     const livesColor =
       game.strikes >= 8 ? RED : game.strikes >= 5 ? AMBER : GREEN;
     const bottomY = FRONT_HEIGHT - FONT_SMALL_CAP_H - FONT_SMALL_CAP_TOP;
@@ -386,7 +398,7 @@ function buildBackSetup(game: HangmanGame): DrawElement[] {
       });
     }
 
-    const glyphW = textWidth(ch, FONT_NORMAL);
+    const glyphW = CHAR_WIDTHS[ch] ?? 6; //fallback to 6 pixels
     elements.push({
       type: "text",
       id: `b-s-ch-${i}`,
@@ -406,37 +418,53 @@ function buildBackSetup(game: HangmanGame): DrawElement[] {
   const spcY = rowYs[2];
   const spcW = 24;
 
-  if (spcSelected) {
-    elements.push({
-      type: "rectangle",
-      id: "b-s-sel",
-      display: "back",
-      x: spcX,
-      y: spcY,
-      width: spcW,
-      height: cellH,
-      radius: 1,
-      fill: "solid",
-      fill_colors: [OLED_WHITE],
-      border_width: 0,
-      z_index: 1,
-    });
-  } else {
-    elements.push({
-      type: "rectangle",
-      id: "b-s-spc-box",
-      display: "back",
-      x: spcX,
-      y: spcY,
-      width: spcW,
-      height: cellH,
-      radius: 1,
-      fill: "none",
-      border_width: 1,
-      border_color: OLED_MUTED,
-      z_index: 1,
-    });
-  }
+//   if (spcSelected) {
+//     elements.push({
+//       type: "rectangle",
+//       id: "b-s-sel",
+//       display: "back",
+//       x: spcX,
+//       y: spcY,
+//       width: spcW,
+//       height: cellH,
+//       radius: 1,
+//       fill: "solid",
+//       fill_colors: [OLED_WHITE],
+//       border_width: 0,
+//       z_index: 1,
+//     });
+//   } else {
+//     elements.push({
+//       type: "rectangle",
+//       id: "b-s-spc-box",
+//       display: "back",
+//       x: spcX,
+//       y: spcY,
+//       width: spcW,
+//       height: cellH,
+//       radius: 1,
+//       fill: "none",
+//       border_width: 1,
+//       border_color: OLED_MUTED,
+//       z_index: 1,
+//     });
+//   }
+
+elements.push({
+  type: "rectangle",
+  id: "b-s-spc-box",
+  display: "back",
+  x: spcX,
+  y: spcY,
+  width: spcW,
+  height: cellH,
+  radius: 1,
+  fill: spcSelected ? "solid" : "none",
+  fill_colors: spcSelected ? [OLED_WHITE] : undefined,
+  border_width: spcSelected ? 0 : 1,
+  border_color: spcSelected ? undefined : OLED_MUTED,
+  z_index: 1,
+});
 
   const spcTextW = textWidth("SPC", FONT_SMALL);
   elements.push({
@@ -693,7 +721,7 @@ function main(): void {
   let wordNeedsScroll = false;
   const game = new HangmanGame(FALLBACK_WORD);
 
-  initDisplayMetrics();
+  initDisplayMetrics(game);
 
   const updateNeedsScroll = (): void => {
     wordNeedsScroll = textWidth(game.secretWord, FONT_SMALL) > FRONT_RIGHT_W;
@@ -847,8 +875,9 @@ function main(): void {
         (event.key === "ok" || event.key === "start") &&
         event.action === "short"
       ) {
-        if (game.isDoneSelected()){updateNeedsScroll()}
         game.confirmSetupSelection();
+        if (game.isDoneSelected()){updateNeedsScroll()}
+        updateNeedsScroll();
         scheduleDraw();
       } else if (event.key === "start" && event.action === "long") {
         game.startRound();
