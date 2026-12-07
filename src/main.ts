@@ -50,15 +50,15 @@ const FRONT_RIGHT_GAP   = 2;// Spacing gap between gallows and right panel
 const FRONT_RIGHT_X     = FRONT_GALLOWS_W + FRONT_RIGHT_GAP; // 16 + 2 = 18px
 const FRONT_RIGHT_W     = FRONT_WIDTH - FRONT_RIGHT_X; // 54px
 // const MAX_LIVES_WIDTH   = 36; // Fixed pixel width for "10 LIVES" in FONT_SMALL
-const BACK_SAFE_WIDTH   = 128; // Clear right 32px for system status icons
+// const BACK_SAFE_WIDTH   = 128; // Clear right 32px for system status icons
 
 const FONT_SMALL_CAP_TOP = 2;
 const FONT_SMALL_CAP_H = 5;
 const FONT_NORMAL_CAP_TOP = 2;
 const FONT_NORMAL_CAP_H = 7;
 
-const ROW_0_LETTERS = ALPHABET.slice(0, 13);
-const ROW_1_LETTERS = ALPHABET.slice(13, 26);
+// const ROW_0_LETTERS = ALPHABET.slice(0, 13);
+// const ROW_1_LETTERS = ALPHABET.slice(13, 26);
 
 let maxLivesWidth = 0;
 
@@ -488,93 +488,62 @@ function buildBackSetup(game: HangmanGame): DrawElement[] {
 }
 
 function buildBackPlaying(game: HangmanGame): DrawElement[] {
-  const activeChar = game.getActivePlayChar();
-  const lives = game.maxStrikes - game.strikes;
-  const livesText = `LIVES: ${lives}`;
-  const livesW = textWidth(livesText, FONT_SMALL);
+  const elements: DrawElement[] = [];
+  const activeIndex = game.cursorIndex;
 
-  let row0Text = "";
-  for (let i = 0; i < 13; i++) {
-    const ch = ROW_0_LETTERS[i];
-    row0Text += (game.guessedLetters.has(ch) ? "." : ch) + (i < 12 ? " " : "");
-  }
+  // 1. Draw Active Selection Box for A-Z (indices 0 to 25)
+  if (activeIndex >= 0 && activeIndex < 26) {
+    const selRow = Math.floor(activeIndex / 13);
+    const selCol = activeIndex % 13;
+    const selX = 5 + selCol * 9 - 1;
+    const selY = selRow === 0 ? 31 : 51;
 
-  let row1Text = "";
-  for (let i = 0; i < 13; i++) {
-    const ch = ROW_1_LETTERS[i];
-    row1Text += (game.guessedLetters.has(ch) ? "." : ch) + (i < 12 ? " " : "");
-  }
-
-  const activeIdx = ALPHABET.indexOf(activeChar);
-  const activeRow = activeIdx < 13 ? 0 : 1;
-  const activeCol = activeIdx < 13 ? activeIdx : activeIdx - 13;
-
-  const offsets = getRowXOffsets();
-  const charX = offsets[activeCol] ?? 2;
-  const charW = textWidth(activeChar, FONT_SMALL);
-  const rowYs = [32, 52];
-  const activeY = rowYs[activeRow];
-
-  return [
-    {
-      type: "text",
-      id: "b-p-head",
-      display: "back",
-      x: 2,
-      y: 0,
-      text: `GUESS: < ${activeChar} >`,
-      font: FONT_BOLD,
-      color: OLED_WHITE,
-      z_index: 1,
-    },
-    {
-      type: "text",
-      id: "b-p-lives",
-      display: "back",
-      x: BACK_SAFE_WIDTH - livesW,
-      y: 2,
-      text: livesText,
-      font: FONT_SMALL,
-      color: OLED_LIGHT,
-      z_index: 1,
-    },
-    {
-      type: "text",
-      id: "b-p-row-0",
-      display: "back",
-      x: 2,
-      y: rowYs[0],
-      text: row0Text,
-      font: FONT_SMALL,
-      color: OLED_WHITE,
-      z_index: 1,
-    },
-    {
-      type: "text",
-      id: "b-p-row-1",
-      display: "back",
-      x: 2,
-      y: rowYs[1],
-      text: row1Text,
-      font: FONT_SMALL,
-      color: OLED_WHITE,
-      z_index: 1,
-    },
-    {
+    elements.push({
       type: "rectangle",
       id: "b-p-sel",
       display: "back",
-      x: Math.max(0, charX - 2),
-      y: activeY,
-      width: charW + 4,
-      height: FONT_SMALL_CAP_H + 4,
-      radius: 1,
-      fill: "none",
-      border_width: 1,
-      border_color: OLED_WHITE,
+      x: selX,
+      y: selY,
+      width: 9,
+      height: 11,
+      border_color: AMBER,
+      z_index: 1,
+    });
+  }
+
+  // 2. Draw Alphabet Letters (A-Z)
+  const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+  for (let i = 0; i < alphabet.length; i++) {
+    const letter = alphabet[i];
+    const row = Math.floor(i / 13);
+    const col = i % 13;
+    const x = 5 + col * 9;
+    const y = row === 0 ? 32 : 52;
+
+    const isGuessed = game.guessedLetters.has(letter);
+    const isSelected = i === activeIndex;
+
+    let color = WHITE;
+    if (isGuessed) {
+      color = GRAY;
+    } else if (isSelected) {
+      color = AMBER;
+    }
+
+    elements.push({
+      type: "text",
+      id: `b-p-let-${letter}`,
+      display: "back",
+      x,
+      y,
+      text: letter,
+      font: FONT_SMALL,
+      color,
       z_index: 2,
-    },
-  ];
+    });
+  }
+
+  return elements;
 }
 
 function buildBackGameOver(game: HangmanGame): DrawElement[] {
