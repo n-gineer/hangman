@@ -37,7 +37,6 @@ const GRAY = "#94A3B8FF";
 // Back monochrome OLED shades (#RRGGBBAA)
 const OLED_WHITE = "#FFFFFFFF";
 const OLED_LIGHT = "#CCCCCCFF";
-const OLED_DIM = "#555555FF";
 const OLED_MUTED = "#94A3B8FF";
 const OLED_BLACK = "#000000FF";
 
@@ -453,7 +452,29 @@ function buildBackPlaying(game: HangmanGame): DrawElement[] {
   const livesText = `LIVES: ${lives}`;
   const livesW = textWidth(livesText, FONT_SMALL);
 
-  const elements: DrawElement[] = [
+  const row0Letters = ALPHABET.slice(0, 13);
+  const row1Letters = ALPHABET.slice(13, 26);
+
+  const formatRow = (letters: string): string =>
+    letters
+      .split("")
+      .map((ch) => (game.guessedLetters.has(ch) ? "." : ch))
+      .join(" ");
+
+  const row0Text = formatRow(row0Letters);
+  const row1Text = formatRow(row1Letters);
+
+  const activeIdx = ALPHABET.indexOf(activeChar);
+  const activeRow = activeIdx < 13 ? 0 : 1;
+  const activeCol = activeIdx < 13 ? activeIdx : activeIdx - 13;
+  const activeRowText = activeRow === 0 ? row0Text : row1Text;
+  const prefix = activeRowText.slice(0, activeCol * 2);
+  const charX = 2 + textWidth(prefix, FONT_SMALL);
+  const charW = textWidth(activeChar, FONT_SMALL);
+  const rowYs = [28, 46];
+  const activeY = rowYs[activeRow];
+
+  return [
     {
       type: "text",
       id: "b-p-head",
@@ -478,95 +499,41 @@ function buildBackPlaying(game: HangmanGame): DrawElement[] {
     },
     {
       type: "text",
-      id: "b-p-stats",
+      id: "b-p-row-0",
       display: "back",
       x: 2,
-      y: 13,
-      text: `STRIKES: ${game.strikes}/10  W:${game.wins} L:${game.losses}`,
+      y: rowYs[0],
+      text: row0Text,
       font: FONT_SMALL,
-      color: OLED_LIGHT,
+      color: OLED_WHITE,
       z_index: 1,
     },
     {
       type: "text",
-      id: "b-p-help",
+      id: "b-p-row-1",
       display: "back",
       x: 2,
-      y: 69,
-      text: "WHEEL:PICK  OK/START:GUESS",
+      y: rowYs[1],
+      text: row1Text,
       font: FONT_SMALL,
-      color: OLED_MUTED,
+      color: OLED_WHITE,
       z_index: 1,
     },
-  ];
-
-  // Full A-Z grid (3 rows x 9 cols) inside x=2..128
-  const cellW = 14;
-  const cellH = 12;
-  const startX = 2;
-  const rowYs = [25, 38, 51];
-
-  for (let i = 0; i < ALPHABET.length; i++) {
-    const ch = ALPHABET[i];
-    const rowIdx = Math.floor(i / 9);
-    const colIdx = i % 9;
-    const cx = startX + colIdx * cellW;
-    const cy = rowYs[rowIdx];
-
-    const isSelected = ch === activeChar;
-    const isGuessed = game.guessedLetters.has(ch);
-
-    if (isSelected) {
-      elements.push({
-        type: "rectangle",
-        id: "b-p-sel",
-        display: "back",
-        x: cx,
-        y: cy,
-        width: cellW,
-        height: cellH,
-        radius: 1,
-        fill: "solid",
-        fill_colors: [OLED_WHITE],
-        border_width: 0,
-        z_index: 1,
-      });
-    }
-
-    const glyphW = textWidth(ch, FONT_NORMAL);
-    elements.push({
-      type: "text",
-      id: `b-p-az-${ch}`,
+    {
+      type: "rectangle",
+      id: "b-p-sel",
       display: "back",
-      x: cx + Math.floor((cellW - glyphW) / 2),
-      y:
-        cy +
-        Math.floor((cellH - FONT_NORMAL_CAP_H) / 2) -
-        FONT_NORMAL_CAP_TOP,
-      text: ch,
-      font: FONT_NORMAL,
-      color: isSelected ? OLED_BLACK : isGuessed ? OLED_DIM : OLED_WHITE,
+      x: Math.max(0, charX - 2),
+      y: activeY,
+      width: charW + 4,
+      height: FONT_SMALL_CAP_H + 4,
+      radius: 1,
+      fill: "none",
+      border_width: 1,
+      border_color: OLED_WHITE,
       z_index: 2,
-    });
-
-    if (isGuessed) {
-      elements.push({
-        type: "rectangle",
-        id: `b-p-x-${ch}`,
-        display: "back",
-        x: cx + 1,
-        y: cy + Math.floor(cellH / 2),
-        width: cellW - 2,
-        height: 1,
-        fill: "solid",
-        fill_colors: [OLED_WHITE],
-        border_width: 0,
-        z_index: 3,
-      });
-    }
-  }
-
-  return elements;
+    },
+  ];
 }
 
 function buildBackGameOver(game: HangmanGame): DrawElement[] {
