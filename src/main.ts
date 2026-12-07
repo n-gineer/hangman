@@ -50,7 +50,8 @@ const FRONT_RIGHT_GAP   = 2;// Spacing gap between gallows and right panel
 const FRONT_RIGHT_X     = FRONT_GALLOWS_W + FRONT_RIGHT_GAP; // 16 + 2 = 18px
 const FRONT_RIGHT_W     = FRONT_WIDTH - FRONT_RIGHT_X; // 54px
 // const MAX_LIVES_WIDTH   = 36; // Fixed pixel width for "10 LIVES" in FONT_SMALL
-const BACK_SAFE_WIDTH   = 128; // Clear right 32px for system status icons
+const BACK_STATUS_WIDTH = 12 // observed by counting pixels directly
+const BACK_SAFE_WIDTH   = BACK_WIDTH - BACK_STATUS_WIDTH; // 
 
 const FONT_SMALL_CAP_TOP = 2;
 const FONT_SMALL_CAP_H = 5;
@@ -71,16 +72,15 @@ const GLYPH_X_OFFSETS: number[] = new Array(ALPHABET.length);
 
 function initDisplayMetrics(): void { // Measure "10 LIVES" once at boot time 
   maxLivesWidth = textWidth("10 LIVES", FONT_SMALL); // need to implement MAX_STRIKES here instead
-  CELL_WIDTH = Math.floor(BACK_SAFE_WIDTH / COLS_PER_ROW); // Math.floor((128) / 13) -&gt; 9px
+  CELL_WIDTH = Math.floor(BACK_SAFE_WIDTH / COLS_PER_ROW); // Math.floor((128) / 13) > 9px
   // Precompute centered X position for all 26 letters once on boot
-  const cellW = 12;
   for (let i = 0; i < ALPHABET.length; i++) {
     const ch = ALPHABET[i];
     const colIdx = i < 13 ? i : i - 13;
-    const cx = 2 + colIdx * cellW;
+    const cx = colIdx * CELL_WIDTH;
     const glyphW = textWidth(ch, FONT_NORMAL);
     
-    GLYPH_X_OFFSETS[i] = cx + Math.floor((cellW - glyphW) / 2);
+    GLYPH_X_OFFSETS[i] = cx + Math.floor((CELL_WIDTH - glyphW) / 2);
   }
 }
 
@@ -312,7 +312,7 @@ function buildBackElements(game: HangmanGame): DrawElement[] {
     return buildBackSetup(game);
   }
   if (game.state === "PLAYING") {
-    return buildBackPlaying(game);
+    return []; // Lets the back display use default behavior
   }
   return buildBackGameOver(game);
 }
@@ -505,93 +505,93 @@ function buildBackSetup(game: HangmanGame): DrawElement[] {
   return elements;
 }
 
-function buildBackPlaying(game: HangmanGame): DrawElement[] {
-  const elements: DrawElement[] = [];
-  const activeChar = game.getActivePlayChar();
-  const lives = game.maxStrikes - game.strikes;
-  const livesText = `${lives} ${lives === 1 ? "LIFE" : "LIVES"}`;
+// function buildBackPlaying(game: HangmanGame): DrawElement[] {
+//   const elements: DrawElement[] = [];
+//   const activeChar = game.getActivePlayChar();
+//   const lives = game.maxStrikes - game.strikes;
+//   const livesText = `${lives} ${lives === 1 ? "LIFE" : "LIVES"}`;
 
-  // 1. Header & Status Row
-  elements.push(
-    {
-      type: "text",
-      id: "b-p-head",
-      display: "back",
-      x: 0,
-      y: 0,
-      text: `GUESS: < ${activeChar} >`,
-      font: FONT_BOLD,
-      color: OLED_WHITE,
-      z_index: 1,
-    },
-    {
-      type: "text",
-      id: "b-p-lives",
-      display: "back",
-      x: BACK_SAFE_WIDTH - maxLivesWidth,
-      y: 2,
-      text: livesText,
-      font: FONT_SMALL,
-      color: OLED_LIGHT,
-      z_index: 1,
-    }
-  );
+//   // 1. Header & Status Row
+//   elements.push(
+//     {
+//       type: "text",
+//       id: "b-p-head",
+//       display: "back",
+//       x: 0,
+//       y: 0,
+//       text: `GUESS: < ${activeChar} >`,
+//       font: FONT_BOLD,
+//       color: OLED_WHITE,
+//       z_index: 1,
+//     },
+//     {
+//       type: "text",
+//       id: "b-p-lives",
+//       display: "back",
+//       x: BACK_SAFE_WIDTH - maxLivesWidth,
+//       y: 2,
+//       text: livesText,
+//       font: FONT_SMALL,
+//       color: OLED_LIGHT,
+//       z_index: 1,
+//     }
+//   );
 
-  // 2. Row Y &amp; Vertical Glyphs Offset
-  const rowYs = [GRID_ROW_Y0, GRID_ROW_Y1];
-  const glyphYOffset = Math.floor((CELL_HEIGHT - FONT_NORMAL_CAP_H) / 2) - FONT_NORMAL_CAP_TOP;
+//   // 2. Row Y &amp; Vertical Glyphs Offset
+//   const rowYs = [GRID_ROW_Y0, GRID_ROW_Y1];
+//   const glyphYOffset = Math.floor((CELL_HEIGHT - FONT_NORMAL_CAP_H) / 2) - FONT_NORMAL_CAP_TOP;
 
-  // 3. Render Alphabet Grid &amp; Active Selection Box
-  for (let i = 0; i < ALPHABET.length; i++) {
-    const ch = ALPHABET[i];
-    const row = Math.floor(i / COLS_PER_ROW);
-    const col = i % COLS_PER_ROW;
-    const cellX = col * CELL_WIDTH;
-    const cellY = rowYs[row];
+//   // 3. Render Alphabet Grid &amp; Active Selection Box
+//   for (let i = 0; i < ALPHABET.length; i++) {
+//     const ch = ALPHABET[i];
+//     const row = Math.floor(i / COLS_PER_ROW);
+//     const col = i % COLS_PER_ROW;
+//     const cellX = col * CELL_WIDTH;
+//     const cellY = rowYs[row];
 
-    const isGuessed = game.guessedLetters.has(ch);
-    const isSelected = i === game.cursorIndex;
+//     const isGuessed = game.guessedLetters.has(ch);
+//     const isSelected = i === game.cursorIndex;
 
-    // Solid Inverted Highlight Box
-    if (isSelected) {
-      elements.push({
-        type: "rectangle",
-        id: "b-p-sel",
-        display: "back",
-        x: cellX,
-        y: cellY,
-        width: CELL_WIDTH,
-        height: CELL_HEIGHT,
-        radius: 1,
-        fill: "solid",
-        fill_colors: [OLED_WHITE],
-        border_width: 0,
-        z_index: 1,
-      });
-    }
+//     // Solid Inverted Highlight Box
+//     if (isSelected) {
+//       elements.push({
+//         type: "rectangle",
+//         id: "b-p-sel",
+//         display: "back",
+//         x: cellX,
+//         y: cellY,
+//         width: CELL_WIDTH,
+//         height: CELL_HEIGHT,
+//         radius: 1,
+//         fill: "solid",
+//         fill_colors: [OLED_WHITE],
+//         border_width: 0,
+//         z_index: 1,
+//       });
+//     }
 
-    let textColor = OLED_WHITE;
-    if (isSelected) {
-      textColor = OLED_BLACK;
-    } else if (isGuessed) {
-      textColor = OLED_MUTED;
-    }
+//     let textColor = OLED_WHITE;
+//     if (isSelected) {
+//       textColor = OLED_BLACK;
+//     } else if (isGuessed) {
+//       textColor = OLED_MUTED;
+//     }
 
-    elements.push({
-      type: "text",
-      id: `b-p-let-${i}`,
-      display: "back",
-      x: GLYPH_X_OFFSETS[i],
-      y: cellY + glyphYOffset,
-      text: isGuessed ? "." : ch,
-      font: FONT_NORMAL,
-      color: textColor,
-      z_index: 2,
-    });
-  }
+//     elements.push({
+//       type: "text",
+//       id: `b-p-let-${i}`,
+//       display: "back",
+//       x: GLYPH_X_OFFSETS[i],
+//       y: cellY + glyphYOffset,
+//       text: isGuessed ? "." : ch,
+//       font: FONT_NORMAL,
+//       color: textColor,
+//       z_index: 2,
+//     });
+//   }
 
-  return elements;
-}
+//   return elements;
+// }
 
 function buildBackGameOver(game: HangmanGame): DrawElement[] {
   const secretLine = `SECRET: ${game.secretWord}`;
@@ -814,14 +814,6 @@ function main(): void {
       // FAST PATH: If scrolling during gameplay, send ONLY updated cursor elements
       if (game.state === "PLAYING" && !drawing) {
         const activeChar = game.getActivePlayChar();
-        const activeIdx = ALPHABET.indexOf(activeChar);
-        const activeRow = activeIdx < 13 ? 0 : 1;
-        const activeCol = activeIdx < 13 ? activeIdx : activeIdx - 13;
-        const offsets = getRowXOffsets();
-        const charX = offsets[activeCol] ?? 2;
-        const charW = textWidth(activeChar, FONT_SMALL);
-        const rowYs = [32, 52];
-        const activeY = rowYs[activeRow];
         const bottomY = FRONT_HEIGHT - FONT_SMALL_CAP_H - FONT_SMALL_CAP_TOP;
 
         void device.DisplayDraw({
@@ -838,32 +830,7 @@ function main(): void {
               font: FONT_SMALL,
               color: WHITE,
               z_index: 1,
-            },
-            {
-              type: "text",
-              id: "b-p-head",
-              display: "back",
-              x: 2,
-              y: 0,
-              text: `GUESS: < ${activeChar} >`,
-              font: FONT_BOLD,
-              color: OLED_WHITE,
-              z_index: 1,
-            },
-            {
-              type: "rectangle",
-              id: "b-p-sel",
-              display: "back",
-              x: Math.max(0, charX - 2),
-              y: activeY,
-              width: charW + 4,
-              height: FONT_SMALL_CAP_H + 4,
-              radius: 1,
-              fill: "none",
-              border_width: 1,
-              border_color: OLED_WHITE,
-              z_index: 2,
-            },
+            }, 
           ],
         }).catch(report);
         return;
@@ -880,8 +847,8 @@ function main(): void {
         (event.key === "ok" || event.key === "start") &&
         event.action === "short"
       ) {
-        game.confirmSetupSelection();
         if (game.isDoneSelected()){updateNeedsScroll()}
+        game.confirmSetupSelection();
         scheduleDraw();
       } else if (event.key === "start" && event.action === "long") {
         game.startRound();
