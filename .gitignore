@@ -3,3 +3,5 @@ dist/
 .env
 *.local
 .DS_Store
+Get-BusySnapshot.ps1
+front_screen.png
