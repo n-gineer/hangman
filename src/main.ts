@@ -517,7 +517,7 @@ function buildBackPlaying(game: HangmanGame): DrawElement[] {
       type: "text",
       id: "b-p-head",
       display: "back",
-      x: 2,
+      x: 0,
       y: 0,
       text: `GUESS: < ${activeChar} >`,
       font: FONT_BOLD,
@@ -537,33 +537,31 @@ function buildBackPlaying(game: HangmanGame): DrawElement[] {
     }
   );
 
-  // 2. Alphabet Grid Metrics
-  const cellW = 12;
-  const cellH = 14;
-  const rowYs = [28, 48];
-  const glyphY_row0 = 28 + Math.floor((cellH - FONT_NORMAL_CAP_H) / 2) - FONT_NORMAL_CAP_TOP;
-  const glyphY_row1 = 48 + Math.floor((cellH - FONT_NORMAL_CAP_H) / 2) - FONT_NORMAL_CAP_TOP;
+  // 2. Row Y &amp; Vertical Glyphs Offset
+  const rowYs = [GRID_ROW_Y0, GRID_ROW_Y1];
+  const glyphYOffset = Math.floor((CELL_HEIGHT - FONT_NORMAL_CAP_H) / 2) - FONT_NORMAL_CAP_TOP;
 
+  // 3. Render Alphabet Grid &amp; Active Selection Box
   for (let i = 0; i < ALPHABET.length; i++) {
     const ch = ALPHABET[i];
-    const rowIdx = i < 13 ? 0 : 1;
-    const colIdx = i < 13 ? i : i - 13;
-    const cx = 2 + colIdx * cellW;
-    const cy = rowYs[rowIdx];
+    const row = Math.floor(i / COLS_PER_ROW);
+    const col = i % COLS_PER_ROW;
+    const cellX = col * CELL_WIDTH;
+    const cellY = rowYs[row];
 
     const isGuessed = game.guessedLetters.has(ch);
     const isSelected = i === game.cursorIndex;
 
-    // Solid White Selection Box (Matches Setup Invert Effect)
+    // Solid Inverted Highlight Box
     if (isSelected) {
       elements.push({
         type: "rectangle",
         id: "b-p-sel",
         display: "back",
-        x: cx,
-        y: cy,
-        width: cellW,
-        height: cellH,
+        x: cellX,
+        y: cellY,
+        width: CELL_WIDTH,
+        height: CELL_HEIGHT,
         radius: 1,
         fill: "solid",
         fill_colors: [OLED_WHITE],
@@ -574,17 +572,17 @@ function buildBackPlaying(game: HangmanGame): DrawElement[] {
 
     let textColor = OLED_WHITE;
     if (isSelected) {
-      textColor = OLED_BLACK; // Inverted text on solid background
+      textColor = OLED_BLACK;
     } else if (isGuessed) {
-      textColor = OLED_MUTED; // Dimmed out once guessed
+      textColor = OLED_MUTED;
     }
 
     elements.push({
       type: "text",
       id: `b-p-let-${i}`,
       display: "back",
-      x: GLYPH_X_OFFSETS[i], // Direct array lookup (0 C-bridge calls!)
-      y: rowIdx === 0 ? glyphY_row0 : glyphY_row1,
+      x: GLYPH_X_OFFSETS[i],
+      y: cellY + glyphYOffset,
       text: isGuessed ? "." : ch,
       font: FONT_NORMAL,
       color: textColor,
