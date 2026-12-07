@@ -19,20 +19,19 @@ registerFontMaps(normal);
 registerFontMaps(small);
 
 const APP = manifest.id;
-
-const FONT_BOLD = "bold" as const;
-const FONT_NORMAL = "normal" as const;
-const FONT_SMALL = "small" as const;
+const FONT_BOLD     = "bold" as const;
+const FONT_NORMAL   = "normal" as const;
+const FONT_SMALL    = "small" as const;
 
 type DrawElement = NonNullable<DisplayDrawParams["elements"]>[number];
 
 // Front RGB LED colors (#RRGGBBAA)
-const CYAN = "#38BDF8FF";
+const CYAN  = "#38BDF8FF";
 const GREEN = "#86EFACFF";
 const AMBER = "#F59E0BFF";
-const RED = "#EF4444FF";
+const RED   = "#EF4444FF";
 const WHITE = "#FFFFFFFF";
-const GRAY = "#94A3B8FF";
+const GRAY  = "#94A3B8FF";
 
 // Back monochrome OLED shades (#RRGGBBAA)
 const OLED_WHITE = "#FFFFFFFF";
@@ -40,25 +39,60 @@ const OLED_LIGHT = "#CCCCCCFF";
 const OLED_MUTED = "#94A3B8FF";
 const OLED_BLACK = "#000000FF";
 
-const FRONT_WIDTH = 72;
-const FRONT_HEIGHT = 16;
-const BACK_WIDTH = 160;
-const BACK_SAFE_WIDTH = 128; // Leave right 32px clear for system status icons (BT, WiFi, battery)
-const BACK_HEIGHT = 80;
+const FRONT_WIDTH   = 72;
+const FRONT_HEIGHT  = 16;
+const BACK_WIDTH    = 160;
+const BACK_HEIGHT   = 80;
 
-const FRONT_GALLOWS_W = 16;
-const FRONT_RIGHT_X = FRONT_GALLOWS_W + 2;
-const FRONT_RIGHT_W = FRONT_WIDTH - FRONT_RIGHT_X; // 54px
+
+const FRONT_GALLOWS_W = 16; // 16px wide gallows bitmap
+const FRONT_RIGHT_GAP   = 2;// Spacing gap between gallows and right panel
+const FRONT_RIGHT_X     = FRONT_GALLOWS_W + FRONT_RIGHT_GAP; // 16 + 2 = 18px
+const FRONT_RIGHT_W     = FRONT_WIDTH - FRONT_RIGHT_X; // 54px
+// const MAX_LIVES_WIDTH   = 36; // Fixed pixel width for "10 LIVES" in FONT_SMALL
+const BACK_SAFE_WIDTH   = 128; // Clear right 32px for system status icons
 
 const FONT_SMALL_CAP_TOP = 2;
 const FONT_SMALL_CAP_H = 5;
 const FONT_NORMAL_CAP_TOP = 2;
 const FONT_NORMAL_CAP_H = 7;
 
+const ROW_0_LETTERS = ALPHABET.slice(0, 13);
+const ROW_1_LETTERS = ALPHABET.slice(13, 26);
+
+let maxLivesWidth = 0;
+
+function initDisplayMetrics(): void { // Measure "10 LIVES" once at boot time 
+    maxLivesWidth = textWidth("10 LIVES", FONT_SMALL); // need to implement MAX_STRIKES here instead
+}
+
+// Lazy-computed X offsets cache
+let rowXOffsetsCache: number[] | null = null;
+function getRowXOffsets(): number[] {
+  if (!rowXOffsetsCache) {
+    rowXOffsetsCache = [];
+    for (let i = 0; i < 13; i++) {
+      const prefix = "A B C D E F G H I J K L M".slice(0, i * 2);
+      rowXOffsetsCache.push(2 + textWidth(prefix, FONT_SMALL));
+    }
+  }
+  return rowXOffsetsCache;
+}
+
+// ============================================================================
+// DISPLAY BUILDERS
+// ============================================================================
+
+
 /**
  * Builds elements for the Front RGB LED Display (72x16).
+ * Handles SETUP, PLAYING, and GAMEOVER states cleanly.
  */
-function buildFrontElements(game: HangmanGame): DrawElement[] {
+function buildFrontElements(
+  game: HangmanGame,
+  wordNeedsScroll: boolean
+): DrawElement[] {
+  // 1. SETUP STATE
   if (game.state === "SETUP") {
     // Player 2 sees no word length or letters during setup.
     const splash = column(
@@ -84,7 +118,7 @@ function buildFrontElements(game: HangmanGame): DrawElement[] {
           font: FONT_SMALL,
           color: GRAY,
         },
-      ],
+      ]
     );
     return render(splash, {
       display: "front",
@@ -103,15 +137,14 @@ function buildFrontElements(game: HangmanGame): DrawElement[] {
     z_index: 1,
   };
 
+  // 2. PLAYING STATE
   if (game.state === "PLAYING") {
-    const wordElements = buildFrontWordRow(game);
+    const wordElements = buildFrontWordRow(game, wordNeedsScroll);
     const activeChar = game.getActivePlayChar();
     const lives = game.maxStrikes - game.strikes;
     const livesText = `${lives} ${lives === 1 ? "LIFE" : "LIVES"}`;
     const livesColor =
       game.strikes >= 8 ? RED : game.strikes >= 5 ? AMBER : GREEN;
-    const guessText = `<${activeChar}>`;
-    const guessW = textWidth(guessText, FONT_SMALL);
     const bottomY = FRONT_HEIGHT - FONT_SMALL_CAP_H - FONT_SMALL_CAP_TOP;
 
     const guessElement: DrawElement = {
@@ -120,7 +153,7 @@ function buildFrontElements(game: HangmanGame): DrawElement[] {
       display: "front",
       x: FRONT_RIGHT_X,
       y: bottomY,
-      text: guessText,
+      text: `<${activeChar}>`,
       font: FONT_SMALL,
       color: WHITE,
       z_index: 1,
@@ -130,7 +163,7 @@ function buildFrontElements(game: HangmanGame): DrawElement[] {
       type: "text",
       id: "f-status",
       display: "front",
-      x: FRONT_RIGHT_X + guessW + 2,
+      x: FRONT_WIDTH - maxLivesWidth, // Fixed position using pre-measured max width
       y: bottomY,
       text: livesText,
       font: FONT_SMALL,
@@ -141,7 +174,7 @@ function buildFrontElements(game: HangmanGame): DrawElement[] {
     return [gallows, ...wordElements, guessElement, statusElement];
   }
 
-  // GAMEOVER state
+  // 3. GAMEOVER STATE
   const topText = game.isWin ? "YOU WIN!" : "GAME OVER";
   const topColor = game.isWin ? GREEN : RED;
   const topElement: DrawElement = {
@@ -181,50 +214,60 @@ function buildFrontElements(game: HangmanGame): DrawElement[] {
   return [gallows, topElement, scoreElement];
 }
 
-/**
- * Builds the color-coded secret word row on the front right panel (54px wide),
- * falling back to a single scrolling text element for very long words.
- */
-function buildFrontWordRow(game: HangmanGame): DrawElement[] {
-  const chars = game.secretWord.split("");
-  const gap = 1;
-  let totalWidth = chars.length > 1 ? gap * (chars.length - 1) : 0;
-  for (let i = 0; i < chars.length; i++) {
-    const ch = chars[i];
-    const glyph = ch === " " ? " " : game.guessedLetters.has(ch) ? ch : "_";
-    totalWidth += textWidth(glyph, FONT_SMALL);
-  }
 
-  if (totalWidth > FRONT_RIGHT_W) {
+/**
+ * Builds the secret word row on the front right panel (FRONT_RIGHT_W  px wide).
+ * Uses wordNeedsScroll (computed at round start) to choose between
+ * discrete color-coded letters or marquee scrolling.
+ */
+function buildFrontWordRow(
+  game: HangmanGame,
+  wordNeedsScroll: boolean
+): DrawElement[] {
+  const secretWord = game.secretWord;
+
+  // MODE 1: Long Word (>FRONT_RIGHT_W px) -> Single marquee scrolling node
+  if (wordNeedsScroll) {
+    let maskedText = "";
+    for (let i = 0; i < secretWord.length; i++) {
+      const ch = secretWord[i];
+      const isRevealed = ch === " " || game.guessedLetters.has(ch);
+      maskedText += (isRevealed ? ch : "_") + " ";
+    }
+
     return [
       {
         type: "text",
         id: "f-word-scroll",
         display: "front",
         x: FRONT_RIGHT_X,
-        y: -FONT_SMALL_CAP_TOP,
-        width: FRONT_RIGHT_W,
+        y: 0, // Gemini suggested -FONT_SMALL_CAP_TOP, why?
+        text: maskedText.trimEnd(),
+        font: FONT_SMALL,
+        color: WHITE,
+        width: FRONT_RIGHT_W, // Constrained to FRONT_RIGHT_W pixels
         scroll_rate: 800,
         scroll_start_delay: 800,
         scroll_repeat_delay: 1500,
-        text: game.getMaskedWord(),
-        font: FONT_SMALL,
-        color: CYAN,
         z_index: 1,
       },
     ];
   }
 
+  // MODE 2: Short Word (<= FRONT_RIGHT_W px) ->; Discrete color-coded letter nodes
   const out: DrawElement[] = [];
   let cursorX = FRONT_RIGHT_X;
-  for (let i = 0; i < chars.length; i++) {
-    const ch = chars[i];
+
+  for (let i = 0; i < secretWord.length; i++) {
+    const ch = secretWord[i];
     if (ch === " ") {
-      cursorX += textWidth(" ", FONT_SMALL) + gap;
+      cursorX += textWidth(" ", FONT_SMALL) + 1;
       continue;
     }
+
     const revealed = game.guessedLetters.has(ch);
     const glyph = revealed ? ch : "_";
+
     out.push({
       type: "text",
       id: `f-wc-${i}`,
@@ -236,8 +279,10 @@ function buildFrontWordRow(game: HangmanGame): DrawElement[] {
       color: revealed ? GREEN : CYAN,
       z_index: 1,
     });
-    cursorX += textWidth(glyph, FONT_SMALL) + gap;
+
+    cursorX += textWidth(glyph, FONT_SMALL) + 1;
   }
+
   return out;
 }
 
@@ -287,17 +332,16 @@ function buildBackSetup(game: HangmanGame): DrawElement[] {
       display: "back",
       x: 2,
       y: 69,
-      text: "OK:ADD  BACK:DEL  HOLD START",
+      text: "OK:ADD BACK:DEL HOLD START",
       font: FONT_SMALL,
       color: OLED_MUTED,
       z_index: 1,
     },
   ];
 
-  // 28-slot setup grid inside x=2..128: A-J (10), K-T (10), U-Z (6) + SPC + DONE
   const cellW = 12;
   const cellH = 12;
-  const rowYs = [26, 39, 52];
+  const rowYs = [28, 41, 54];
 
   for (let i = 0; i < ALPHABET.length; i++) {
     const ch = ALPHABET[i];
@@ -330,10 +374,7 @@ function buildBackSetup(game: HangmanGame): DrawElement[] {
       id: `b-s-ch-${i}`,
       display: "back",
       x: cx + Math.floor((cellW - glyphW) / 2),
-      y:
-        cy +
-        Math.floor((cellH - FONT_NORMAL_CAP_H) / 2) -
-        FONT_NORMAL_CAP_TOP,
+      y: cy + Math.floor((cellH - FONT_NORMAL_CAP_H) / 2) - FONT_NORMAL_CAP_TOP,
       text: ch,
       font: FONT_NORMAL,
       color: selected ? OLED_BLACK : OLED_WHITE,
@@ -346,6 +387,7 @@ function buildBackSetup(game: HangmanGame): DrawElement[] {
   const spcX = 76;
   const spcY = rowYs[2];
   const spcW = 24;
+
   if (spcSelected) {
     elements.push({
       type: "rectangle",
@@ -377,6 +419,7 @@ function buildBackSetup(game: HangmanGame): DrawElement[] {
       z_index: 1,
     });
   }
+
   const spcTextW = textWidth("SPC", FONT_SMALL);
   elements.push({
     type: "text",
@@ -395,6 +438,7 @@ function buildBackSetup(game: HangmanGame): DrawElement[] {
   const doneX = 102;
   const doneY = rowYs[2];
   const doneW = 26;
+
   if (doneSelected) {
     elements.push({
       type: "rectangle",
@@ -433,10 +477,7 @@ function buildBackSetup(game: HangmanGame): DrawElement[] {
     id: "b-s-done-txt",
     display: "back",
     x: doneX + Math.floor((doneW - doneTextW) / 2),
-    y:
-      doneY +
-      Math.floor((cellH - FONT_SMALL_CAP_H) / 2) -
-      FONT_SMALL_CAP_TOP,
+    y: doneY + Math.floor((cellH - FONT_SMALL_CAP_H) / 2) - FONT_SMALL_CAP_TOP,
     text: "DONE",
     font: FONT_SMALL,
     color: doneSelected ? OLED_BLACK : OLED_WHITE,
@@ -452,26 +493,26 @@ function buildBackPlaying(game: HangmanGame): DrawElement[] {
   const livesText = `LIVES: ${lives}`;
   const livesW = textWidth(livesText, FONT_SMALL);
 
-  const row0Letters = ALPHABET.slice(0, 13);
-  const row1Letters = ALPHABET.slice(13, 26);
+  let row0Text = "";
+  for (let i = 0; i < 13; i++) {
+    const ch = ROW_0_LETTERS[i];
+    row0Text += (game.guessedLetters.has(ch) ? "." : ch) + (i < 12 ? " " : "");
+  }
 
-  const formatRow = (letters: string): string =>
-    letters
-      .split("")
-      .map((ch) => (game.guessedLetters.has(ch) ? "." : ch))
-      .join(" ");
-
-  const row0Text = formatRow(row0Letters);
-  const row1Text = formatRow(row1Letters);
+  let row1Text = "";
+  for (let i = 0; i < 13; i++) {
+    const ch = ROW_1_LETTERS[i];
+    row1Text += (game.guessedLetters.has(ch) ? "." : ch) + (i < 12 ? " " : "");
+  }
 
   const activeIdx = ALPHABET.indexOf(activeChar);
   const activeRow = activeIdx < 13 ? 0 : 1;
   const activeCol = activeIdx < 13 ? activeIdx : activeIdx - 13;
-  const activeRowText = activeRow === 0 ? row0Text : row1Text;
-  const prefix = activeRowText.slice(0, activeCol * 2);
-  const charX = 2 + textWidth(prefix, FONT_SMALL);
+
+  const offsets = getRowXOffsets();
+  const charX = offsets[activeCol] ?? 2;
   const charW = textWidth(activeChar, FONT_SMALL);
-  const rowYs = [28, 46];
+  const rowYs = [32, 52];
   const activeY = rowYs[activeRow];
 
   return [
@@ -575,7 +616,7 @@ function buildBackGameOver(game: HangmanGame): DrawElement[] {
       {
         type: "text",
         id: "b-g-score",
-        text: `WINS: ${game.wins}  LOSSES: ${game.losses}`,
+        text: `WINS: ${game.wins} LOSSES: ${game.losses}`,
         font: FONT_SMALL,
         color: OLED_LIGHT,
       },
@@ -605,24 +646,27 @@ function buildBackGameOver(game: HangmanGame): DrawElement[] {
   });
 }
 
-function parseWheelDelta(event: BusyInputEvent): number {
-  if (event.key === "encoder") {
-    return event.delta;
+function parseWheelDelta(event: any): number {
+  if (event?.key === "encoder") {
+    return event.delta ?? 0;
   }
-  const raw = event as { key: string; action?: string; delta?: number };
-  if (raw.action === "release") return 0;
-  if (raw.key === "wheel") {
-    if (typeof raw.delta === "number") return raw.delta;
-    return raw.action === "wheel_down" ||
-      raw.action === "down" ||
-      raw.action === "counterclockwise"
+  if (event?.action === "release") return 0;
+  if (event?.key === "wheel") {
+    if (typeof event.delta === "number") return event.delta;
+    return event.action === "wheel_down" ||
+      event.action === "down" ||
+      event.action === "counterclockwise"
       ? -1
       : 1;
   }
-  if (raw.key === "wheel_up" || raw.key === "up") return 1;
-  if (raw.key === "wheel_down" || raw.key === "down") return -1;
+  if (event?.key === "wheel_up" || event?.key === "up") return 1;
+  if (event?.key === "wheel_down" || event?.key === "down") return -1;
   return 0;
 }
+
+// ============================================================================
+// MAIN LOOP & INPUT HANDLING
+// ============================================================================
 
 function main(): void {
   let stopped = false;
@@ -630,8 +674,13 @@ function main(): void {
   let needsRedraw = false;
   let activeElementIds = new Set<string>();
   let prevState: string | null = null;
-
+  let wordNeedsScroll = false;
   const game = new HangmanGame(FALLBACK_WORD);
+
+  const startNewRound = (): void => {
+    game.startRound();
+    wordNeedsScroll = textWidth(game.secretWord, FONT_SMALL) > FRONT_RIGHT_W;
+  };
 
   const report = (error: unknown): void => {
     console.error(
@@ -644,15 +693,16 @@ function main(): void {
       needsRedraw = true;
       return;
     }
-
+    
     drawing = true;
+
     try {
       do {
         needsRedraw = false;
         if (stopped) break;
 
         const nextElements: DrawElement[] = [
-          ...buildFrontElements(game),
+          ...buildFrontElements(game, wordNeedsScroll),
           ...buildBackElements(game),
         ];
 
@@ -688,6 +738,7 @@ function main(): void {
           priority: 50,
           elements: nextElements,
         });
+
         activeElementIds = nextIds;
         prevState = game.state;
       } while (needsRedraw && !stopped);
@@ -713,7 +764,6 @@ function main(): void {
     } catch (error) {
       report(error);
     }
-
     if (!loaded) {
       const values = await loadValues();
       const raw = values?.default_word;
@@ -727,26 +777,86 @@ function main(): void {
     }
   };
 
-  let unbind: BusyUnbind = () => {};
+  let unbind: () => void = () => {};
 
   const exitApp = (): void => {
     if (stopped) return;
     stopped = true;
     needsRedraw = false;
     void device.DisplayClear({ application_name: APP }).catch(report);
-    // Schedule unbind outside the input callback so the callback finishes cleanly.
     setTimeout(unbind, 0);
   };
 
-  unbind = listen("input", (event) => {
+  unbind = listen("input", (event: any) => {
     if (stopped) return;
 
     const wheelDelta = parseWheelDelta(event);
     if (wheelDelta !== 0) {
       game.scroll(wheelDelta);
+
+      // FAST PATH: If scrolling during gameplay, send ONLY updated cursor elements
+      if (game.state === "PLAYING" && !drawing) {
+        const activeChar = game.getActivePlayChar();
+        const activeIdx = ALPHABET.indexOf(activeChar);
+        const activeRow = activeIdx < 13 ? 0 : 1;
+        const activeCol = activeIdx < 13 ? activeIdx : activeIdx - 13;
+        const offsets = getRowXOffsets();
+        const charX = offsets[activeCol] ?? 2;
+        const charW = textWidth(activeChar, FONT_SMALL);
+        const rowYs = [32, 52];
+        const activeY = rowYs[activeRow];
+        const bottomY = FRONT_HEIGHT - FONT_SMALL_CAP_H - FONT_SMALL_CAP_TOP;
+
+        void device.DisplayDraw({
+          application_name: APP,
+          priority: 50,
+          elements: [
+            {
+              type: "text",
+              id: "f-guess",
+              display: "front",
+              x: FRONT_RIGHT_X,
+              y: bottomY,
+              text: `<${activeChar}>`,
+              font: FONT_SMALL,
+              color: WHITE,
+              z_index: 1,
+            },
+            {
+              type: "text",
+              id: "b-p-head",
+              display: "back",
+              x: 2,
+              y: 0,
+              text: `GUESS: < ${activeChar} >`,
+              font: FONT_BOLD,
+              color: OLED_WHITE,
+              z_index: 1,
+            },
+            {
+              type: "rectangle",
+              id: "b-p-sel",
+              display: "back",
+              x: Math.max(0, charX - 2),
+              y: activeY,
+              width: charW + 4,
+              height: FONT_SMALL_CAP_H + 4,
+              radius: 1,
+              fill: "none",
+              border_width: 1,
+              border_color: OLED_WHITE,
+              z_index: 2,
+            },
+          ],
+        }).catch(report);
+        return;
+      }
+
       scheduleDraw();
       return;
     }
+
+
 
     if (game.state === "SETUP") {
       if (
@@ -777,7 +887,6 @@ function main(): void {
       } else if (event.key === "back" && event.action === "long") {
         exitApp();
       }
-      // Note: start long-press is intentionally ignored during PLAYING.
       return;
     }
 

@@ -1,9 +1,11 @@
 export const ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+export const SPACE_INDEX = ALPHABET.length; // 26 
+export const DONE_INDEX = ALPHABET.length + 1; // 27
 export const SPACE_TOKEN = "[SPC]";
 export const DONE_TOKEN = "[DONE]";
-export const MAX_WORD_LENGTH = 14;
+export const MAX_WORD_LENGTH = 40;
 export const MAX_STRIKES = 10;
-export const FALLBACK_WORD = "BUSY";
+export const FALLBACK_WORD = "NOT NOW I AM BUSY";
 
 export type GameState = "SETUP" | "PLAYING" | "GAMEOVER";
 
@@ -27,7 +29,7 @@ export class HangmanGame {
   public guessedLetters: Set<string> = new Set();
   public strikes: number = 0;
   public readonly maxStrikes: number = MAX_STRIKES;
-  public cursorIndex: number = 0;
+  public cursorIndex: number = DONE_INDEX;
   public wins: number = 0;
   public losses: number = 0;
 
@@ -56,19 +58,19 @@ export class HangmanGame {
 
   /** Active setup selection label (`A`..`Z`, `[SPC]`, or `[DONE]`). */
   public getActiveSetupChar(): string {
-    if (this.cursorIndex === ALPHABET.length) return SPACE_TOKEN;
-    if (this.cursorIndex === ALPHABET.length + 1) return DONE_TOKEN;
+    if (this.cursorIndex === SPACE_INDEX) return SPACE_TOKEN;
+    if (this.cursorIndex === DONE_INDEX) return DONE_TOKEN;
     return ALPHABET[this.cursorIndex] ?? "A";
   }
 
   /** True when setup cursor points at `[SPC]`. */
   public isSpaceSelected(): boolean {
-    return this.state === "SETUP" && this.cursorIndex === ALPHABET.length;
+    return this.state === "SETUP" && this.cursorIndex === SPACE_INDEX;
   }
 
   /** True when setup cursor points at `[DONE]`. */
   public isDoneSelected(): boolean {
-    return this.state === "SETUP" && this.cursorIndex === ALPHABET.length + 1;
+    return this.state === "SETUP" && this.cursorIndex === DONE_INDEX;
   }
 
   /** Active play cursor letter (`A`..`Z`), always pointing to an unguessed letter if any remain. */
@@ -100,7 +102,7 @@ export class HangmanGame {
     const step = delta > 0 ? 1 : -1;
 
     if (this.state === "SETUP") {
-      const total = ALPHABET.length + 2;
+      const total = DONE_INDEX + 1;
       this.cursorIndex = (this.cursorIndex + step + total) % total;
       return;
     }
@@ -186,6 +188,6 @@ export class HangmanGame {
     this.secretWord = "";
     this.guessedLetters.clear();
     this.strikes = 0;
-    this.cursorIndex = 0;
+    this.cursorIndex = DONE_INDEX;
   }
 }
