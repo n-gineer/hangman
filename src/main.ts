@@ -50,7 +50,7 @@ const FRONT_RIGHT_GAP   = 2;// Spacing gap between gallows and right panel
 const FRONT_RIGHT_X     = FRONT_GALLOWS_W + FRONT_RIGHT_GAP; // 16 + 2 = 18px
 const FRONT_RIGHT_W     = FRONT_WIDTH - FRONT_RIGHT_X; // 54px
 // const MAX_LIVES_WIDTH   = 36; // Fixed pixel width for "10 LIVES" in FONT_SMALL
-// const BACK_SAFE_WIDTH   = 128; // Clear right 32px for system status icons
+const BACK_SAFE_WIDTH   = 128; // Clear right 32px for system status icons
 
 const FONT_SMALL_CAP_TOP = 2;
 const FONT_SMALL_CAP_H = 5;
@@ -60,10 +60,28 @@ const FONT_NORMAL_CAP_H = 7;
 // const ROW_0_LETTERS = ALPHABET.slice(0, 13);
 // const ROW_1_LETTERS = ALPHABET.slice(13, 26);
 
+const COLS_PER_ROW = 13; 
+const GRID_ROW_Y0 = 28; 
+const GRID_ROW_Y1 = 48; 
+const CELL_HEIGHT = 14; 
+
+let CELL_WIDTH = 0;
 let maxLivesWidth = 0;
+const GLYPH_X_OFFSETS: number[] = new Array(ALPHABET.length);
 
 function initDisplayMetrics(): void { // Measure "10 LIVES" once at boot time 
-    maxLivesWidth = textWidth("10 LIVES", FONT_SMALL); // need to implement MAX_STRIKES here instead
+  maxLivesWidth = textWidth("10 LIVES", FONT_SMALL); // need to implement MAX_STRIKES here instead
+  CELL_WIDTH = Math.floor(BACK_SAFE_WIDTH / COLS_PER_ROW); // Math.floor((128) / 13) -&gt; 9px
+  // Precompute centered X position for all 26 letters once on boot
+  const cellW = 12;
+  for (let i = 0; i < ALPHABET.length; i++) {
+    const ch = ALPHABET[i];
+    const colIdx = i < 13 ? i : i - 13;
+    const cx = 2 + colIdx * cellW;
+    const glyphW = textWidth(ch, FONT_NORMAL);
+    
+    GLYPH_X_OFFSETS[i] = cx + Math.floor((cellW - glyphW) / 2);
+  }
 }
 
 // Lazy-computed X offsets cache
@@ -489,55 +507,87 @@ function buildBackSetup(game: HangmanGame): DrawElement[] {
 
 function buildBackPlaying(game: HangmanGame): DrawElement[] {
   const elements: DrawElement[] = [];
-  const activeIndex = game.cursorIndex;
+  const activeChar = game.getActivePlayChar();
+  const lives = game.maxStrikes - game.strikes;
+  const livesText = `${lives} ${lives === 1 ? "LIFE" : "LIVES"}`;
 
-  // 1. Draw Active Selection Box for A-Z (indices 0 to 25)
-  if (activeIndex >= 0 && activeIndex < 26) {
-    const selRow = Math.floor(activeIndex / 13);
-    const selCol = activeIndex % 13;
-    const selX = 5 + selCol * 9 - 1;
-    const selY = selRow === 0 ? 31 : 51;
-
-    elements.push({
-      type: "rectangle",
-      id: "b-p-sel",
+  // 1. Header & Status Row
+  elements.push(
+    {
+      type: "text",
+      id: "b-p-head",
       display: "back",
-      x: selX,
-      y: selY,
-      width: 9,
-      height: 11,
-      border_color: AMBER,
+      x: 2,
+      y: 0,
+      text: `GUESS: < ${activeChar} >`,
+      font: FONT_BOLD,
+      color: OLED_WHITE,
       z_index: 1,
-    });
-  }
+    },
+    {
+      type: "text",
+      id: "b-p-lives",
+      display: "back",
+      x: BACK_SAFE_WIDTH - maxLivesWidth,
+      y: 2,
+      text: livesText,
+      font: FONT_SMALL,
+      color: OLED_LIGHT,
+      z_index: 1,
+    }
+  );
 
-  // 2. Draw Alphabet Letters (A-Z)
+  // 2. Alphabet Grid Metrics
+  const cellW = 12;
+  const cellH = 14;
+  const rowYs = [28, 48];
+  const glyphY_row0 = 28 + Math.floor((cellH - FONT_NORMAL_CAP_H) / 2) - FONT_NORMAL_CAP_TOP;
+  const glyphY_row1 = 48 + Math.floor((cellH - FONT_NORMAL_CAP_H) / 2) - FONT_NORMAL_CAP_TOP;
+
   for (let i = 0; i < ALPHABET.length; i++) {
-    const letter = ALPHABET[i];
-    const row = Math.floor(i / 13);
-    const col = i % 13;
-    const x = 5 + col * 9;
-    const y = row === 0 ? 32 : 52;
+    const ch = ALPHABET[i];
+    const rowIdx = i < 13 ? 0 : 1;
+    const colIdx = i < 13 ? i : i - 13;
+    const cx = 2 + colIdx * cellW;
+    const cy = rowYs[rowIdx];
 
-    const isGuessed = game.guessedLetters.has(letter);
-    const isSelected = i === activeIndex;
+    const isGuessed = game.guessedLetters.has(ch);
+    const isSelected = i === game.cursorIndex;
 
-    let color = WHITE;
-    if (isGuessed) {
-      color = GRAY;
-    } else if (isSelected) {
-      color = AMBER;
+    // Solid White Selection Box (Matches Setup Invert Effect)
+    if (isSelected) {
+      elements.push({
+        type: "rectangle",
+        id: "b-p-sel",
+        display: "back",
+        x: cx,
+        y: cy,
+        width: cellW,
+        height: cellH,
+        radius: 1,
+        fill: "solid",
+        fill_colors: [OLED_WHITE],
+        border_width: 0,
+        z_index: 1,
+      });
+    }
+
+    let textColor = OLED_WHITE;
+    if (isSelected) {
+      textColor = OLED_BLACK; // Inverted text on solid background
+    } else if (isGuessed) {
+      textColor = OLED_MUTED; // Dimmed out once guessed
     }
 
     elements.push({
       type: "text",
-      id: `b-p-let-${letter}`,
+      id: `b-p-let-${i}`,
       display: "back",
-      x,
-      y,
-      text: letter,
-      font: FONT_SMALL,
-      color,
+      x: GLYPH_X_OFFSETS[i], // Direct array lookup (0 C-bridge calls!)
+      y: rowIdx === 0 ? glyphY_row0 : glyphY_row1,
+      text: isGuessed ? "." : ch,
+      font: FONT_NORMAL,
+      color: textColor,
       z_index: 2,
     });
   }
