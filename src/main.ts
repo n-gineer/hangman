@@ -44,6 +44,7 @@ const OLED_BLACK = "#000000FF";
 const FRONT_WIDTH = 72;
 const FRONT_HEIGHT = 16;
 const BACK_WIDTH = 160;
+const BACK_SAFE_WIDTH = 128; // Leave right 32px clear for system status icons (BT, WiFi, battery)
 const BACK_HEIGHT = 80;
 
 const FRONT_GALLOWS_W = 16;
@@ -190,7 +191,8 @@ function buildFrontWordRow(game: HangmanGame): DrawElement[] {
   const gap = 1;
   let totalWidth = chars.length > 1 ? gap * (chars.length - 1) : 0;
   for (let i = 0; i < chars.length; i++) {
-    const glyph = game.guessedLetters.has(chars[i]) ? chars[i] : "_";
+    const ch = chars[i];
+    const glyph = ch === " " ? " " : game.guessedLetters.has(ch) ? ch : "_";
     totalWidth += textWidth(glyph, FONT_SMALL);
   }
 
@@ -218,6 +220,10 @@ function buildFrontWordRow(game: HangmanGame): DrawElement[] {
   let cursorX = FRONT_RIGHT_X;
   for (let i = 0; i < chars.length; i++) {
     const ch = chars[i];
+    if (ch === " ") {
+      cursorX += textWidth(" ", FONT_SMALL) + gap;
+      continue;
+    }
     const revealed = game.guessedLetters.has(ch);
     const glyph = revealed ? ch : "_";
     out.push({
@@ -289,16 +295,16 @@ function buildBackSetup(game: HangmanGame): DrawElement[] {
     },
   ];
 
-  // 27-slot setup grid: 3 rows (A-I, J-R, S-Z + DONE)
+  // 28-slot setup grid inside x=2..128: A-J (10), K-T (10), U-Z (6) + SPC + DONE
+  const cellW = 12;
   const cellH = 12;
   const rowYs = [26, 39, 52];
 
   for (let i = 0; i < ALPHABET.length; i++) {
     const ch = ALPHABET[i];
-    const rowIdx = i < 9 ? 0 : i < 18 ? 1 : 2;
-    const colIdx = rowIdx === 0 ? i : rowIdx === 1 ? i - 9 : i - 18;
-    const cellW = rowIdx < 2 ? 17 : 16;
-    const cx = 3 + colIdx * cellW;
+    const rowIdx = i < 10 ? 0 : i < 20 ? 1 : 2;
+    const colIdx = rowIdx === 0 ? i : rowIdx === 1 ? i - 10 : i - 20;
+    const cx = 2 + colIdx * cellW;
     const cy = rowYs[rowIdx];
     const selected = game.cursorIndex === i;
 
@@ -336,11 +342,60 @@ function buildBackSetup(game: HangmanGame): DrawElement[] {
     });
   }
 
-  // [DONE] slot at index 26 (bottom right of row 2)
+  // [SPC] slot at index 26
+  const spcSelected = game.isSpaceSelected();
+  const spcX = 76;
+  const spcY = rowYs[2];
+  const spcW = 24;
+  if (spcSelected) {
+    elements.push({
+      type: "rectangle",
+      id: "b-s-sel",
+      display: "back",
+      x: spcX,
+      y: spcY,
+      width: spcW,
+      height: cellH,
+      radius: 1,
+      fill: "solid",
+      fill_colors: [OLED_WHITE],
+      border_width: 0,
+      z_index: 1,
+    });
+  } else {
+    elements.push({
+      type: "rectangle",
+      id: "b-s-spc-box",
+      display: "back",
+      x: spcX,
+      y: spcY,
+      width: spcW,
+      height: cellH,
+      radius: 1,
+      fill: "none",
+      border_width: 1,
+      border_color: OLED_MUTED,
+      z_index: 1,
+    });
+  }
+  const spcTextW = textWidth("SPC", FONT_SMALL);
+  elements.push({
+    type: "text",
+    id: "b-s-spc-txt",
+    display: "back",
+    x: spcX + Math.floor((spcW - spcTextW) / 2),
+    y: spcY + Math.floor((cellH - FONT_SMALL_CAP_H) / 2) - FONT_SMALL_CAP_TOP,
+    text: "SPC",
+    font: FONT_SMALL,
+    color: spcSelected ? OLED_BLACK : OLED_WHITE,
+    z_index: 2,
+  });
+
+  // [DONE] slot at index 27
   const doneSelected = game.isDoneSelected();
-  const doneX = 132;
+  const doneX = 102;
   const doneY = rowYs[2];
-  const doneW = 25;
+  const doneW = 26;
   if (doneSelected) {
     elements.push({
       type: "rectangle",
@@ -414,7 +469,7 @@ function buildBackPlaying(game: HangmanGame): DrawElement[] {
       type: "text",
       id: "b-p-lives",
       display: "back",
-      x: BACK_WIDTH - 2 - livesW,
+      x: BACK_SAFE_WIDTH - livesW,
       y: 2,
       text: livesText,
       font: FONT_SMALL,
@@ -445,16 +500,16 @@ function buildBackPlaying(game: HangmanGame): DrawElement[] {
     },
   ];
 
-  // Full A-Z grid (2 rows x 13 cols)
-  const cellW = 12;
-  const cellH = 15;
+  // Full A-Z grid (3 rows x 9 cols) inside x=2..128
+  const cellW = 14;
+  const cellH = 12;
   const startX = 2;
-  const rowYs = [27, 45];
+  const rowYs = [25, 38, 51];
 
   for (let i = 0; i < ALPHABET.length; i++) {
     const ch = ALPHABET[i];
-    const rowIdx = i < 13 ? 0 : 1;
-    const colIdx = rowIdx === 0 ? i : i - 13;
+    const rowIdx = Math.floor(i / 9);
+    const colIdx = i % 9;
     const cx = startX + colIdx * cellW;
     const cy = rowYs[rowIdx];
 

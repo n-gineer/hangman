@@ -1,16 +1,19 @@
 export const ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+export const SPACE_TOKEN = "[SPC]";
 export const DONE_TOKEN = "[DONE]";
-export const MAX_WORD_LENGTH = 12;
+export const MAX_WORD_LENGTH = 14;
 export const MAX_STRIKES = 10;
 export const FALLBACK_WORD = "BUSY";
 
 export type GameState = "SETUP" | "PLAYING" | "GAMEOVER";
 
-/** Normalizes a candidate secret word to uppercase A-Z characters within max length. */
+/** Normalizes a candidate secret word to uppercase A-Z and single spaces within max length. */
 export function sanitizeWord(raw: string): string {
   return raw
     .toUpperCase()
-    .replace(/[^A-Z]/g, "")
+    .replace(/[^A-Z ]/g, "")
+    .replace(/ +/g, " ")
+    .trim()
     .slice(0, MAX_WORD_LENGTH);
 }
 
@@ -41,25 +44,31 @@ export class HangmanGame {
     }
   }
 
-  /** True when the secret word is non-empty and all letters have been guessed. */
+  /** True when the secret word is non-empty and all A-Z letters have been guessed. */
   public get isWin(): boolean {
     if (this.secretWord.length === 0) return false;
     for (let i = 0; i < this.secretWord.length; i++) {
-      if (!this.guessedLetters.has(this.secretWord[i])) return false;
+      const ch = this.secretWord[i];
+      if (ch !== " " && !this.guessedLetters.has(ch)) return false;
     }
     return true;
   }
 
-  /** Active setup selection label (`A`..`Z` or `[DONE]`). */
+  /** Active setup selection label (`A`..`Z`, `[SPC]`, or `[DONE]`). */
   public getActiveSetupChar(): string {
-    return this.cursorIndex === ALPHABET.length
-      ? DONE_TOKEN
-      : (ALPHABET[this.cursorIndex] ?? "A");
+    if (this.cursorIndex === ALPHABET.length) return SPACE_TOKEN;
+    if (this.cursorIndex === ALPHABET.length + 1) return DONE_TOKEN;
+    return ALPHABET[this.cursorIndex] ?? "A";
+  }
+
+  /** True when setup cursor points at `[SPC]`. */
+  public isSpaceSelected(): boolean {
+    return this.state === "SETUP" && this.cursorIndex === ALPHABET.length;
   }
 
   /** True when setup cursor points at `[DONE]`. */
   public isDoneSelected(): boolean {
-    return this.state === "SETUP" && this.cursorIndex === ALPHABET.length;
+    return this.state === "SETUP" && this.cursorIndex === ALPHABET.length + 1;
   }
 
   /** Active play cursor letter (`A`..`Z`), always pointing to an unguessed letter if any remain. */
@@ -81,7 +90,7 @@ export class HangmanGame {
   public getMaskedWord(): string {
     return this.secretWord
       .split("")
-      .map((ch) => (this.guessedLetters.has(ch) ? ch : "_"))
+      .map((ch) => (ch === " " || this.guessedLetters.has(ch) ? ch : "_"))
       .join(" ");
   }
 
@@ -91,7 +100,7 @@ export class HangmanGame {
     const step = delta > 0 ? 1 : -1;
 
     if (this.state === "SETUP") {
-      const total = ALPHABET.length + 1;
+      const total = ALPHABET.length + 2;
       this.cursorIndex = (this.cursorIndex + step + total) % total;
       return;
     }
@@ -108,16 +117,21 @@ export class HangmanGame {
     }
   }
 
-  /** Appends the active setup letter, or locks the word if `[DONE]` is selected. */
+  /** Appends the active setup letter/space, or locks the word if `[DONE]` is selected. */
   public confirmSetupSelection(): void {
     if (this.state !== "SETUP") return;
     if (this.isDoneSelected()) {
       this.startRound();
       return;
     }
-    if (this.secretWord.length < MAX_WORD_LENGTH) {
-      this.secretWord += this.getActiveSetupChar();
+    if (this.secretWord.length >= MAX_WORD_LENGTH) return;
+    if (this.isSpaceSelected()) {
+      if (this.secretWord.length > 0 && !this.secretWord.endsWith(" ")) {
+        this.secretWord += " ";
+      }
+      return;
     }
+    this.secretWord += this.getActiveSetupChar();
   }
 
   /** Removes the last letter from the secret word during setup. */
@@ -131,6 +145,7 @@ export class HangmanGame {
   /** Locks in the secret word (falling back to defaultWord if empty) and starts play. */
   public startRound(): void {
     if (this.state !== "SETUP") return;
+    this.secretWord = this.secretWord.trim();
     if (this.secretWord.length === 0) {
       this.secretWord = this.defaultWord;
     }
