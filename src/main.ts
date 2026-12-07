@@ -512,9 +512,8 @@ function buildBackPlaying(game: HangmanGame): DrawElement[] {
   }
 
   // 2. Draw Alphabet Letters (A-Z)
-  const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
-  for (let i = 0; i < alphabet.length; i++) {
-    const letter = alphabet[i];
+  for (let i = 0; i < ALPHABET.length; i++) {
+    const letter = ALPHABET[i];
     const row = Math.floor(i / 13);
     const col = i % 13;
     const x = 5 + col * 9;
